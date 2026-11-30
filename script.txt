@@ -810,10 +810,9 @@ proceedButton.MouseButton1Click:Connect(function()
         for i, position in ipairs(teleports) do
             local index = i
 
-            local row = Instance.new("Frame")
-            row.Size = UDim2.new(1, -4, 0, 43)
-            row.BackgroundColor3 = GRAY
-            row
+local row = Instance.new("Frame")
+row.Size = UDim2.new(1, -4, 0, 43)
+row.BackgroundColor3 = GRAY
 row.BorderSizePixel = 0
 row.LayoutOrder = i
 row.Parent = scroll
