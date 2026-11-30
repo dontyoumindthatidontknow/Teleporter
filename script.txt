@@ -814,3 +814,260 @@ proceedButton.MouseButton1Click:Connect(function()
             row.Size = UDim2.new(1, -4, 0, 43)
             row.BackgroundColor3 = GRAY
             row
+row.BorderSizePixel = 0
+row.LayoutOrder = i
+row.Parent = scroll
+
+corner(row, 6)
+
+local pointButton = makeButton(
+    row,
+    "◈   TELEPORT " .. index,
+    UDim2.new(1, -48, 1, -6),
+    UDim2.fromOffset(3, 3)
+)
+
+pointButton.BackgroundTransparency = 1
+pointButton.TextXAlignment = Enum.TextXAlignment.Left
+
+pointButton.MouseButton1Click:Connect(function()
+    if canTeleport then
+        requestTeleport(position, index)
+    end
+end)
+
+local delete = makeButton(
+    row, "×",
+    UDim2.fromOffset(38, 35),
+    UDim2.new(1, -41, 0, 4)
+)
+
+delete.MouseButton1Click:Connect(function()
+    table.remove(teleports, i)
+    currentIndex = 0
+    refreshList()
+    status.Text = "● POSITION DELETED"
+end)
+end
+end
+
+addButton.MouseButton1Click:Connect(function()
+    local character = player.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+
+    if root then
+        table.insert(teleports, root.Position)
+        refreshList()
+        status.Text = "● POSITION SAVED: " .. #teleports
+    else
+        status.Text = "● CHARACTER NOT FOUND"
+    end
+end)
+
+-- LOOP TELEPORT
+
+local loopButton = makeButton(
+    content,
+    "▶   START LOOP TELEPORT",
+    UDim2.new(1, 0, 0, 38),
+    UDim2.new(0, 0, 1, -43)
+)
+
+loopButton.BackgroundColor3 = WHITE
+loopButton.TextColor3 = BLACK
+loopButton.TextSize = 12
+
+loopButton.MouseButton1Click:Connect(function()
+    loopRunning = not loopRunning
+    loopToken += 1
+
+    local myToken = loopToken
+
+    if loopRunning then
+        loopButton.Text = "■   STOP LOOP TELEPORT"
+
+        if #teleports == 0 then
+            status.Text = "● NO SAVED POSITIONS"
+            loopRunning = false
+            loopButton.Text = "▶   START LOOP TELEPORT"
+            return
+        end
+
+        status.Text = "● LOOP ACTIVE"
+
+        task.spawn(function()
+            while loopRunning and loopToken == myToken do
+                if #teleports > 0 and canTeleport then
+                    currentIndex = (currentIndex % #teleports) + 1
+                    requestTeleport(teleports[currentIndex], currentIndex)
+                end
+
+                task.wait(0.1)
+            end
+        end)
+    else
+        loopButton.Text = "▶   START LOOP TELEPORT"
+        status.Text = "● LOOP STOPPED"
+    end
+end)
+
+-- LOCK
+
+lockButton.MouseButton1Click:Connect(function()
+    locked = not locked
+
+    lockButton.Text = locked and "LOCKED" or "UNLOCK"
+    status.Text = locked and "● POSITION LOCKED" or "● SYSTEM READY"
+end)
+
+-- MINIMIZE
+
+local fullSize = UDim2.fromOffset(330, 350)
+local smallSize = UDim2.fromOffset(330, 55)
+
+minimizeButton.MouseButton1Click:Connect(function()
+    minimized = not minimized
+
+    minimizeButton.Text = minimized and "+" or "—"
+
+    tween(main, 0.35, {
+        Size = minimized and smallSize or fullSize
+    })
+
+    content.Visible = not minimized
+end)
+
+-- MOBILE + PC DRAGGING
+
+local dragging = false
+local dragInput
+local dragStart
+local startPosition
+
+local velocity = Vector2.zero
+local lastDelta = Vector2.zero
+local dragConnection
+
+local inputChangedConnection
+local inputEndedConnection
+
+local function stopDragging()
+    if not dragging then return end
+
+    dragging = false
+
+    if dragConnection then
+        dragConnection:Disconnect()
+        dragConnection = nil
+    end
+
+    if not locked and main.Parent then
+        local current = main.Position
+
+        local target = UDim2.new(
+            current.X.Scale,
+            current.X.Offset + math.clamp(velocity.X * 0.035, -100, 100),
+            current.Y.Scale,
+            current.Y.Offset + math.clamp(velocity.Y * 0.035, -100, 100)
+        )
+
+        tween(main, 0.4, {
+            Position = target
+        }, Enum.EasingStyle.Quart)
+    end
+
+    dragInput = nil
+end
+
+header.InputBegan:Connect(function(input)
+    if locked or minimized then return end
+
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+
+        dragging = true
+        dragInput = input
+        dragStart = input.Position
+        startPosition = main.Position
+
+        velocity = Vector2.zero
+        lastDelta = Vector2.zero
+
+        if dragConnection then
+            dragConnection:Disconnect()
+        end
+
+        dragConnection = RunService.RenderStepped:Connect(function(dt)
+            if not dragging then return end
+
+            local alpha = math.clamp(dt * 16, 0, 1)
+
+            velocity = velocity:Lerp(
+                lastDelta / math.max(dt, 0.001),
+                alpha
+            )
+
+            lastDelta = Vector2.zero
+        end)
+
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                stopDragging()
+            end
+        end)
+    end
+end)
+
+inputChangedConnection = UIS.InputChanged:Connect(function(input)
+    if not dragging or locked then return end
+
+    local isMouse = dragInput
+        and dragInput.UserInputType == Enum.UserInputType.MouseButton1
+        and input.UserInputType == Enum.UserInputType.MouseMovement
+
+    local isTouch = input == dragInput
+
+    if isMouse or isTouch then
+        local delta = input.Position - dragStart
+
+        main.Position = UDim2.new(
+            startPosition.X.Scale,
+            startPosition.X.Offset + delta.X,
+            startPosition.Y.Scale,
+            startPosition.Y.Offset + delta.Y
+        )
+
+        lastDelta = delta
+    end
+end)
+
+inputEndedConnection = UIS.InputEnded:Connect(function(input)
+    if dragInput == input then
+        stopDragging()
+    end
+end)
+
+-- INITIALIZE
+
+refreshList()
+
+gui.Destroying:Connect(function()
+    if inputChangedConnection then
+        inputChangedConnection:Disconnect()
+    end
+
+    if inputEndedConnection then
+        inputEndedConnection:Disconnect()
+    end
+
+    if dragConnection then
+        dragConnection:Disconnect()
+    end
+
+    loopRunning = false
+    loopToken += 1
+end)
+
+print("OLED TELEPORT MANAGER LOADED")
+
+end)
